@@ -2,7 +2,9 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - feature/slowdns-hc-engine
   workflow_dispatch:
 
 permissions:
@@ -10,59 +12,38 @@ permissions:
 
 jobs:
   build:
+    name: Build V2Ray SlowDNS app
     runs-on: ubuntu-latest
-    env:
-      NDK_VERSION: '30.0.16248370'
     steps:
-      - name: Checkout this repository
+      - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Get upstream v2rayNG source
-        run: |
-          git clone --depth 1 --recurse-submodules https://github.com/2dust/v2rayNG.git upstream
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-37.1 build-tools;37.0.0 platform-tools'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Install Android NDK
-        run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager --install "ndk;$NDK_VERSION"
-          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Verify Android project
+        run: gradle --no-daemon --version
 
-      - name: Build native TUN helper
-        working-directory: upstream
-        run: |
-          bash compile-hevtun.sh
-          cp -r libs V2rayNG/app/
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleDebug
 
-      - name: Download matching Xray core library
-        working-directory: upstream
-        run: |
-          cd AndroidLibXrayLite
-          TAG=$(git describe --tags --exact-match)
-          cd ../V2rayNG/app/libs
-          curl -fL "https://github.com/2dust/AndroidLibXrayLite/releases/download/$TAG/libv2ray.aar" -o libv2ray.aar
-          test -s libv2ray.aar
-
-      - name: Build installable debug APK
-        working-directory: upstream/V2rayNG
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleFdroidDebug -PNDK_VERSION="$NDK_VERSION"
-
-      - name: Upload APK
+      - name: Upload prototype APK
         uses: actions/upload-artifact@v4
         with:
-          name: V2Ray-Android-APK
-          path: upstream/V2rayNG/app/build/outputs/apk/fdroid/debug/*.apk
+          name: V2Ray-SlowDNS-Prototype-APK
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
